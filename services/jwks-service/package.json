@@ -1,0 +1,10 @@
+{
+  "name": "jwks-service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "fastify": "^5.8.4",
+    "jose": "^5.9.6"
+  }
+}

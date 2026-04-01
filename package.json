@@ -1,0 +1,25 @@
+{
+  "name": "bank-grade-auth-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test",
+    "auth-server": "node services/auth-server/index.js",
+    "token-service": "node services/token-service/index.js",
+    "jwks-service": "node services/jwks-service/index.js",
+    "identity-service": "node services/identity-service/index.js",
+    "consent-service": "node services/consent-service/index.js",
+    "client-registry": "node services/client-registry/index.js",
+    "audit-service": "node services/audit-service/index.js"
+  },
+  "dependencies": {
+    "@fastify/formbody": "^8.0.2",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "fastify": "^5.8.4",
+    "ioredis": "^5.4.1",
+    "jose": "^5.9.6",
+    "pg": "^8.13.1"
+  }
+}

@@ -1,0 +1,220 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: bank-grade-auth-server-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    container_name: bank-grade-auth-server-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth-server:
+    build:
+      context: .
+      dockerfile: services/auth-server/Dockerfile
+    container_name: bank-grade-auth-server-auth-server
+    ports:
+      - "${HOST_PORT_AUTH_SERVER:-4100}:4000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-this-in-production}
+      JWT_ISSUER: ${JWT_ISSUER:-https://localhost}
+      KEY_ROTATION_HOURS: ${KEY_ROTATION_HOURS:-24}
+      KEYS_DIR: /keys
+      TOKEN_TTL_SECONDS: ${TOKEN_TTL_SECONDS:-900}
+      AUTH_CODE_TTL_SECONDS: ${AUTH_CODE_TTL_SECONDS:-300}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVER_URL: http://auth-server:4000
+      TOKEN_SERVICE_URL: http://token-service:4002
+      JWKS_SERVICE_URL: http://jwks-service:4001
+      IDENTITY_SERVICE_URL: http://identity-service:4003
+      CONSENT_SERVICE_URL: http://consent-service:4004
+      CLIENT_REGISTRY_URL: http://client-registry:4005
+      AUDIT_SERVICE_URL: http://audit-service:4006
+      PORT_AUTH_SERVER: 4000
+      PORT_TOKEN_SERVICE: 4002
+      PORT_JWKS_SERVICE: 4001
+      PORT_IDENTITY_SERVICE: 4003
+      PORT_CONSENT_SERVICE: 4004
+      PORT_CLIENT_REGISTRY: 4005
+      PORT_AUDIT_SERVICE: 4006
+      REDIS_RATE_LIMIT_WINDOW_SECONDS: ${REDIS_RATE_LIMIT_WINDOW_SECONDS:-60}
+      REDIS_RATE_LIMIT_MAX_REQUESTS: ${REDIS_RATE_LIMIT_MAX_REQUESTS:-60}
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo.user@example.com}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-DemoBank!123}
+      DEMO_CLIENT_ID: ${DEMO_CLIENT_ID:-demo-web}
+      DEMO_CLIENT_SECRET: ${DEMO_CLIENT_SECRET:-DemoClientSecret!123}
+      DEMO_REDIRECT_URI: ${DEMO_REDIRECT_URI:-https://oauthdebugger.com/debug}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  token-service:
+    build:
+      context: .
+      dockerfile: services/token-service/Dockerfile
+    container_name: bank-grade-auth-server-token-service
+    ports:
+      - "${HOST_PORT_TOKEN_SERVICE:-4102}:4002"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-this-in-production}
+      JWT_ISSUER: ${JWT_ISSUER:-https://localhost}
+      KEY_ROTATION_HOURS: ${KEY_ROTATION_HOURS:-24}
+      KEYS_DIR: /keys
+      TOKEN_TTL_SECONDS: ${TOKEN_TTL_SECONDS:-900}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVER_URL: http://auth-server:4000
+      TOKEN_SERVICE_URL: http://token-service:4002
+      JWKS_SERVICE_URL: http://jwks-service:4001
+      IDENTITY_SERVICE_URL: http://identity-service:4003
+      CONSENT_SERVICE_URL: http://consent-service:4004
+      CLIENT_REGISTRY_URL: http://client-registry:4005
+      AUDIT_SERVICE_URL: http://audit-service:4006
+      PORT_TOKEN_SERVICE: 4002
+    volumes:
+      - signing_keys:/keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  jwks-service:
+    build:
+      context: .
+      dockerfile: services/jwks-service/Dockerfile
+    container_name: bank-grade-auth-server-jwks-service
+    ports:
+      - "${HOST_PORT_JWKS_SERVICE:-4101}:4001"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      JWT_ISSUER: ${JWT_ISSUER:-https://localhost}
+      KEYS_DIR: /keys
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      PORT_JWKS_SERVICE: 4001
+    volumes:
+      - signing_keys:/keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: services/identity-service/Dockerfile
+    container_name: bank-grade-auth-server-identity-service
+    ports:
+      - "${HOST_PORT_IDENTITY_SERVICE:-4103}:4003"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-this-in-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      AUDIT_SERVICE_URL: http://audit-service:4006
+      PORT_IDENTITY_SERVICE: 4003
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo.user@example.com}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-DemoBank!123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  consent-service:
+    build:
+      context: .
+      dockerfile: services/consent-service/Dockerfile
+    container_name: bank-grade-auth-server-consent-service
+    ports:
+      - "${HOST_PORT_CONSENT_SERVICE:-4104}:4004"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-this-in-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      AUDIT_SERVICE_URL: http://audit-service:4006
+      PORT_CONSENT_SERVICE: 4004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  client-registry:
+    build:
+      context: .
+      dockerfile: services/client-registry/Dockerfile
+    container_name: bank-grade-auth-server-client-registry
+    ports:
+      - "${HOST_PORT_CLIENT_REGISTRY:-4105}:4005"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-this-in-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      AUDIT_SERVICE_URL: http://audit-service:4006
+      PORT_CLIENT_REGISTRY: 4005
+      DEMO_CLIENT_ID: ${DEMO_CLIENT_ID:-demo-web}
+      DEMO_CLIENT_SECRET: ${DEMO_CLIENT_SECRET:-DemoClientSecret!123}
+      DEMO_REDIRECT_URI: ${DEMO_REDIRECT_URI:-https://oauthdebugger.com/debug}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  audit-service:
+    build:
+      context: .
+      dockerfile: services/audit-service/Dockerfile
+    container_name: bank-grade-auth-server-audit-service
+    ports:
+      - "${HOST_PORT_AUDIT_SERVICE:-4106}:4006"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-this-in-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      PORT_AUDIT_SERVICE: 4006
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  signing_keys:

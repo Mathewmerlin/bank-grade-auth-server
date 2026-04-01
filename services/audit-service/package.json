@@ -1,0 +1,10 @@
+{
+  "name": "audit-service",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "fastify": "^5.8.4",
+    "pg": "^8.13.1"
+  }
+}
